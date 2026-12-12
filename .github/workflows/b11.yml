@@ -3,16 +3,18 @@ name: myntra-app
 on: workflow_dispatch
 
 jobs:
-
-  build-analyze-scan:
-    name: Build, Analyze, and Scan
+  Git-Checkout:
     runs-on: [self-hosted, b11]
     steps: 
       - name: Checkout code
         uses: actions/checkout@v2
         with:
           fetch-depth: 0 # Shallow clones should be disabled for a better relevancy of analysis
-
+  
+  Code-Analysis: 
+    needs: Git-Checkout
+    runs-on: [self-hosted, b11]  
+    steps:    
       - name: Build and analyze with SonarQube
         uses: sonarsource/sonarqube-scan-action@master
         env:
@@ -22,6 +24,10 @@ jobs:
       - name: NPM Install
         run: npm install # Add your specific npm install command
 
+  Build-Push:
+    needs: Code-Analysis
+    runs-on: [self-hosted, b11] 
+    steps:
       - name: Docker Login
         run: docker login -u ${{ secrets.DOCKERHUB_USERNAME }} -p ${{ secrets.DOCKERHUB_TOKEN }}
 
@@ -35,8 +41,8 @@ jobs:
         env:
           DOCKER_CLI_ACI: 1
 
-  Image-scan:
-    needs: build-analyze-scan
+  Image-Scan:
+    needs: Build-Push
     runs-on: [self-hosted, b11]
     steps:
       - name: Docker Scout Image Scan
@@ -45,7 +51,7 @@ jobs:
           docker-scout cves cloudnatives6077/myntra:latest   
 
   deploy:
-    needs: Image-scan 
+    needs: Image-Scan 
     runs-on: [self-hosted, b11] # Use your self-hosted runner label here
     steps:
       - name: Run the container
